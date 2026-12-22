@@ -34,6 +34,12 @@ def symbols():
             if test == 'Y' or any(b in name.lower() for b in BAD) or not s or '$' in s: continue
             S[s.replace('.', '-')] = (name[:60], p[ec] == 'Y')
     return S
+def market():   # 2026-12-22: SPY가 200일선 위인가 (아래일 때 돌파★는 과거 승률 42%, 평균 손실)
+    try:
+        j = json.loads(get('https://query1.finance.yahoo.com/v8/finance/chart/SPY?range=2y&interval=1d'))['chart']['result'][0]
+        c = [x for x in j['indicators']['quote'][0]['close'] if x]; g = c[-1] / (sum(c[-200:]) / 200) - 1
+        return dict(up=g > 0, gap=round(g, 4))
+    except Exception: return None
 DATES = []   # 거름망을 통과한 종목들의 마지막(끝난) 봉 날짜 → 가장 최근 날짜 = 기준일
 def mid(h, l, L, i): return (max(h[i-L+1:i+1]) + min(l[i-L+1:i+1])) / 2
 def analyze(t):
@@ -97,7 +103,7 @@ if __name__ == '__main__':
         if len(sys.argv) == 1 or not DATES: print(f'시세를 받은 종목이 {len(DATES)}개뿐이라 중단'); sys.exit(1)
     from collections import Counter
     day = Counter(DATES).most_common(1)[0][0] if len(sys.argv) == 1 else max(DATES)   # 대부분 종목의 마지막 봉 날짜
-    brk = sorted([x for x in res if x['kind'].startswith('돌파') and x['date'] == day], key=lambda x: (x['kind'] != '돌파★★', -x['vol_x']))
+    brk = sorted([x for x in res if x['kind'].startswith('돌파') and x['date'] == day], key=lambda x: -x['vol_x'])
     ret = sorted([x for x in res if x['kind'] == '되돌림' and x['date'] == day], key=lambda x: (x['star_kind'] != '★★', -x['stop_pct'] if False else abs(x['stop_pct'])))
     f = os.path.join(OUT, f'scan_{day}.csv' if len(sys.argv) == 1 else 'scan_tickers.csv')   # 종목 몇 개만 볼 땐 하루치 목록을 덮어쓰지 않음
     with open(f, 'w', newline='', encoding='utf-8-sig') as fo:
@@ -108,19 +114,21 @@ if __name__ == '__main__':
         ODIR = os.environ.get('SCAN_OUT_DIR') or os.path.join(os.path.expanduser('~'), 'OneDrive', 'Desktop', '여의도병하')
         os.makedirs(ODIR, exist_ok=True); YDB = os.path.join(ODIR, 'scan_latest.json')
         try:
-            js = dict(date=day, at=dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).strftime('%Y-%m-%d %H:%M'), scanned=len(tick), filters=f'주가 ${MINP} 이상 · 20일 평균 거래대금 ${MINDV/1e6:.0f}M 이상 · 하루 변동폭(ATR) {MINATR}% 이상 · 6개월 +{MINR126*100:.0f}% 이상 · 레버리지/인버스 ETF 제외',
+            mk = market()
+            js = dict(mkt=mk, date=day, at=dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).strftime('%Y-%m-%d %H:%M'), scanned=len(tick), filters=f'주가 ${MINP} 이상 · 20일 평균 거래대금 ${MINDV/1e6:.0f}M 이상 · 하루 변동폭(ATR) {MINATR}% 이상 · 6개월 +{MINR126*100:.0f}% 이상 · 레버리지/인버스 ETF 제외',
                       brk=brk, ret=ret)
             tmp = YDB + '.tmp'; open(tmp, 'w', encoding='utf-8').write(json.dumps(js, ensure_ascii=False)); os.replace(tmp, YDB); print('여의도병하 저장', YDB)
             # 브리핑용 짧은 글 (구글 드라이브에 올려서 아침·저녁 브리핑이 읽음)
             L = [f'병하 종목찾기 · 미국 전 종목 · {day} 종가 기준 · 검색 {js["at"]} KST · {len(tick)}종목 · {js["filters"]}', '']
-            for title, A, k in (('① 돌파 (돌파★★ 먼저, 거래량 많은 순)', brk, 'brk'), ('② 되돌림·눌림목 (돌파★★ 뒤 먼저, 손절 폭 좁은 순)', ret, 'ret')):
+            L.append('미국 시장: 확인 못 함' if not mk else f"미국 시장: SPY가 200일선 {'위' if mk['up'] else '아래'} ({mk['gap']*100:+.1f}%)" + ('' if mk['up'] else ' → 규칙은 쉬기 (이럴 때 돌파★는 과거 승률 42%, 평균 손실)')); L.append('')
+            for title, A, k in (('① 돌파★ (거래량 많은 순)', brk, 'brk'), ('② 되돌림 (참고용: 아무 날 사는 것과 차이가 확실하지 않음)', ret, 'ret')):
                 L.append(f'{title} — 전체 {len(A)}개')
                 if not A: L.append('  없음')
                 for r, x in enumerate(A[:5], 1):
                     L.append(f"  {r}. {x['t']} {x['kind']} ({x['name'][:30]}) 종가 ${x['close']} · 거래량 {x['vol_x']}배" + (f" · {x['star_ago']}봉 전 돌파{x['star_kind']}" if k == 'ret' else '')
                              + f" · ATR {x['atr_pct']}% · 6개월 {x['r126']:+}%" + f" | 손절 ${x['stop']} ({x['stop_pct']}%) · 반익 ${x['half']} (+{x['half_pct']}%){' → 남은 손절 본전' if k == 'ret' else ''} · 완익 = 종가가 구름 아래 (지금 ${x['cloud']}, {x['cloud_pct']}%)")
                 L.append('')
-            L.append('규칙: 손절 = 종가로 깨면 전부 / 반익 = 장중 닿으면 절반 / 완익 = 종가가 구름 아래면 나머지. 시험 성적(이 거름망 적용): 돌파★+절반 승률 약 50%·평균 +2~5%·20일 안 최고 +13~17%, 되돌림 승률 약 55%·평균 +1~3% (과거 결과, 권유 아님)')
+            L.append('규칙: 손절 = 종가로 깨면 전부 / 반익 = 장중 닿으면 절반 / 완익 = 종가가 구름 아래면 나머지. 다시 시험한 성적(2026-12-22, 미국 1,545종목, 다음 날 시가 진입, 비용 0.2%): 돌파★+시장 상승+이 거름망 승률 52%·평균 +4.3% (아무 날 39%·+1.8%), 되돌림 57% (아무 날 50%, 우연일 수 있는 차이). 과거 결과, 권유 아님')
             open(os.path.join(ODIR, 'scan_latest.txt'), 'w', encoding='utf-8').write('\n'.join(L))
             if os.environ.get('SCAN_OUT_DIR'): open(os.path.join(ODIR, f'scan_{day}.txt'), 'w', encoding='utf-8').write('\n'.join(L))
         except Exception as e: print('여의도병하 저장 실패', e)

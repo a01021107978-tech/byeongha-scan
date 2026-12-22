@@ -126,9 +126,9 @@ if __name__ == '__main__':
                 if not A: L.append('  없음')
                 for r, x in enumerate(A[:5], 1):
                     L.append(f"  {r}. {x['t']} {x['kind']} ({x['name'][:30]}) 종가 ${x['close']} · 거래량 {x['vol_x']}배" + (f" · {x['star_ago']}봉 전 돌파{x['star_kind']}" if k == 'ret' else '')
-                             + f" · ATR {x['atr_pct']}% · 6개월 {x['r126']:+}%" + f" | 손절 ${x['stop']} ({x['stop_pct']}%) · 반익 ${x['half']} (+{x['half_pct']}%){' → 남은 손절 본전' if k == 'ret' else ''} · 완익 = 종가가 구름 아래 (지금 ${x['cloud']}, {x['cloud_pct']}%)")
+                             + f" · ATR {x['atr_pct']}% · 6개월 {x['r126']:+}%" + f" | 손절 ${x['stop']} ({x['stop_pct']}%) · 반익 ${x['half']} (+{x['half_pct']}%) → 남은 손절은 산 가격 · 완익 = 종가가 구름 아래 (지금 ${x['cloud']}, {x['cloud_pct']}%)")
                 L.append('')
-            L.append('규칙: 손절 = 종가로 깨면 전부 / 반익 = 장중 닿으면 절반 / 완익 = 종가가 구름 아래면 나머지. 다시 시험한 성적(2026-12-22, 미국 1,545종목, 다음 날 시가 진입, 비용 0.2%): 돌파★+시장 상승+이 거름망 승률 52%·평균 +4.3% (아무 날 39%·+1.8%), 되돌림 57% (아무 날 50%, 우연일 수 있는 차이). 과거 결과, 권유 아님')
+            L.append('규칙: 손절 = 종가로 깨면 전부 / 반익 = 장중 닿으면 절반, 그다음 남은 손절은 산 가격 / 완익 = 종가가 구름 아래면 나머지. 성적(안 본 미국 1,817종목, 다음 날 시가, 비용 0.2%): 돌파★+시장 상승+이 거름망 승률 56%·평균 +2.1% (아무 날 48%·+0.5%), 되돌림 57% (아무 날 50%, 우연일 수 있는 차이). 과거 결과, 권유 아님')
             open(os.path.join(ODIR, 'scan_latest.txt'), 'w', encoding='utf-8').write('\n'.join(L))
             if os.environ.get('SCAN_OUT_DIR'): open(os.path.join(ODIR, f'scan_{day}.txt'), 'w', encoding='utf-8').write('\n'.join(L))
         except Exception as e: print('여의도병하 저장 실패', e)
